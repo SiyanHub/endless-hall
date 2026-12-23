@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#050706">
+<meta name="description" content="无终廊：一款第一人称、可离线运行的网页阈限恐怖游戏。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23060908'/%3E%3Crect x='6' y='11' width='20' height='15' fill='%230d1512' stroke='%23a8c9b8' stroke-width='1.4'/%3E%3Crect x='13' y='3' width='6' height='11' fill='%23e8c88a'/%3E%3C/svg%3E">
+<title>无终廊 · THE ENDLESS HALL</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+
+  <!-- 后期叠层 -->
+  <div id="overlay-grain" aria-hidden="true"></div>
+  <div id="overlay-vignette" aria-hidden="true"></div>
+  <div id="overlay-damage" aria-hidden="true"></div>
+  <div id="flash-white" aria-hidden="true"></div>
+  <div id="fade" aria-hidden="true"></div>
+
+  <!-- 游戏内 HUD -->
+  <div id="hud" class="hidden">
+    <div id="objective">
+      <div class="obj-label">目标</div>
+      <div class="obj-text" id="obj-text">寻找保险丝</div>
+    </div>
+
+    <div id="fuse-count">
+      <span id="fuse-slots"></span>
+      <span id="fuse-label">保险丝</span>
+    </div>
+
+    <div id="lure-count"><span>◈</span> 诱饵 <b id="lure-num">2</b> · <b>Q</b> 投掷</div>
+
+    <div id="meter">
+      <div class="meter-head">
+        <span class="meter-left">
+          <svg id="meter-needle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 L19.5 20 L12 16.2 L4.5 20 Z"/></svg>
+          <span>场强仪</span>
+        </span>
+        <span id="meter-dist">--</span>
+      </div>
+      <div class="meter-bar"><div class="meter-fill" id="meter-fill"></div></div>
+    </div>
+
+    <div id="stamina-wrap"><div id="stamina-fill"></div></div>
+
+    <div id="look-dot"></div>
+
+    <div id="prompt" class="hidden"><b>E</b><span id="prompt-text">交互</span></div>
+    <div id="toast" class="hidden"></div>
+    <div id="hint" class="hidden"></div>
+
+    <div id="light-state"><span id="light-icon">◐</span><span id="light-text">手电 · 开</span></div>
+  </div>
+
+  <!-- 躲藏 / 挣脱 -->
+  <div id="hiding" class="hidden">
+    <div class="hide-veil"></div>
+    <div class="hide-hint">躲藏中 · 按 <b>E</b> 出去</div>
+  </div>
+
+  <div id="grapple" class="hidden">
+    <div class="grapple-inner">
+      <div class="grapple-title">被 抓 住 了</div>
+      <div class="grapple-sub">猛按 <b>E</b> 或 <b>空格</b> 挣脱</div>
+      <div class="grapple-bar"><div id="grapple-fill"></div></div>
+    </div>
+  </div>
+
+  <!-- 主菜单 -->
+  <div class="screen" id="screen-menu">
+    <div class="screen-inner menu-inner">
+      <div class="kicker">第一人称 · 阈限恐怖</div>
+      <h1>无终廊</h1>
+      <div class="latin">THE ENDLESS HALL</div>
+      <p class="blurb">第三疗养院，地下二层。<br>灯还亮着，但没有人在交班。</p>
+
+      <div class="diff" id="diff-group">
+        <button class="diff-btn" data-diff="easy">轻度<em>它走得很慢</em></button>
+        <button class="diff-btn active" data-diff="normal">标准<em>它听得见</em></button>
+        <button class="diff-btn" data-diff="nightmare">噩梦<em>它一直在</em></button>
+      </div>
+
+      <button id="btn-start" class="primary">进 入 走 廊</button>
+
+      <div class="controls">
+        <div><b>WASD</b> 移动</div><div><b>鼠标</b> 环视</div>
+        <div><b>Shift</b> 奔跑</div><div><b>C</b> 蹲下</div>
+        <div><b>F</b> 手电</div><div><b>E</b> 交互 / 躲藏</div>
+        <div><b>Q</b> 诱饵</div><div><b>Esc</b> 暂停</div>
+      </div>
+      <div class="foot">被抓时连按 E / 空格 挣脱 · 建议佩戴耳机 · 点击画面锁定视角</div>
+    </div>
+  </div>
+
+  <!-- 开场字幕 -->
+  <div class="screen hidden" id="screen-intro">
+    <div class="screen-inner intro-inner">
+      <div id="intro-lines"></div>
+      <div class="skip">点击任意处跳过</div>
+    </div>
+  </div>
+
+  <!-- 暂停 -->
+  <div class="screen hidden" id="screen-pause">
+    <div class="screen-inner small-inner">
+      <div class="kicker">P A U S E D</div>
+      <h2>暂停</h2>
+      <div class="settings">
+        <label><span>鼠标灵敏度</span><input id="sens" type="range" min="0.2" max="3" step="0.05" value="1"><em id="sens-val">1.00</em></label>
+        <label><span>音量</span><input id="vol" type="range" min="0" max="1" step="0.02" value="0.7"><em id="vol-val">70</em></label>
+      </div>
+      <div class="btn-col">
+        <button id="btn-resume" class="primary">继 续</button>
+        <button id="btn-restart" class="ghost">重新开始</button>
+        <button id="btn-menu" class="ghost">返回主菜单</button>
+      </div>
+      <div class="foot">Esc 也可以回到游戏</div>
+    </div>
+  </div>
+
+  <!-- 结算 -->
+  <div class="screen hidden" id="screen-end">
+    <div class="screen-inner small-inner">
+      <div class="kicker" id="end-kicker">RUN OVER</div>
+      <h2 id="end-title">你被找到了</h2>
+      <p class="end-text" id="end-text"></p>
+      <div class="stats" id="end-stats"></div>
+      <div class="btn-col">
+        <button id="btn-again" class="primary">再 走 一 次</button>
+        <button id="btn-end-menu" class="ghost">返回主菜单</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 锁定提示 -->
+  <div id="lock-tip" class="hidden">点击画面以继续</div>
+
+  <!-- 错误提示 -->
+  <div id="fatal" class="hidden"></div>
+  <div id="debug" class="hidden"></div>
+</div>
+
+<script src="js/lib/three.min.js"></script>
+<script src="js/textures.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/level.js"></script>
+<script src="js/entity.js"></script>
+<script src="js/player.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
